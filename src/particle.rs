@@ -1,7 +1,5 @@
 use macroquad::prelude::*;
 
-use crate::settings::*;
-
 pub const MAX_RADIUS: f32 = 4.0;
 pub const MIN_RADIUS: f32 = 2.0;
 /// One colour per particle type (particle life).
@@ -46,23 +44,24 @@ impl Particle {
         }
     }
 
-    /// Moves the particle: gravity, movement, bouncing off the edges.
-    pub fn update(&mut self, dt: f32, settings: &Settings) {
-        self.vel.y += settings.gravity * dt;
+    /// Moves the particle: `gravity` (px/s²), movement, bouncing off the edges
+    /// (keeping `damping` of the speed, 0..1).
+    pub fn update(&mut self, dt: f32, gravity: f32, damping: f32) {
+        self.vel.y += gravity * dt;
         self.pos += self.vel * dt;
         if self.pos.x + self.radius > screen_width() {
             self.pos.x = screen_width() - self.radius;
-            self.vel.x = -self.vel.x.abs() * settings.damping;
+            self.vel.x = -self.vel.x.abs() * damping;
         } else if self.pos.x - self.radius < 0.0 {
             self.pos.x = self.radius;
-            self.vel.x = self.vel.x.abs() * settings.damping;
+            self.vel.x = self.vel.x.abs() * damping;
         }
         if self.pos.y + self.radius > screen_height() {
             self.pos.y = screen_height() - self.radius;
-            self.vel.y = -self.vel.y.abs() * settings.damping;
+            self.vel.y = -self.vel.y.abs() * damping;
         } else if self.pos.y - self.radius < 0.0 {
             self.pos.y = self.radius;
-            self.vel.y = self.vel.y.abs() * settings.damping;
+            self.vel.y = self.vel.y.abs() * damping;
         }
     }
 

@@ -4,7 +4,7 @@ use crate::settings::*;
 use macroquad::prelude::*;
 use macroquad::ui::root_ui;
 
-/// Particle life: below this fraction of `life_radius`, particles always repel.
+/// Particle life: below this fraction of `life.radius`, particles always repel.
 const BETA: f32 = 0.3;
 
 pub struct World {
@@ -18,14 +18,11 @@ pub struct World {
     /// True if the current click started on the UI (it then belongs to the UI until released).
     click_on_ui: bool,
     pub settings: Settings,
-    /// Attraction of type `a` toward type `b`: `rules[a][b]` in -1..1 (> 0 attract, < 0 repel).
-    rules: [[f32; 4]; 4],
 }
 
 impl World {
     /// Creates a world with `count` random particles.
     pub fn new(count: usize) -> Self {
-        let rules = Self::random_rules();
         let mut particles = Vec::new();
         let grid_size = vec2(screen_width(), screen_height());
         let grid = Grid::new(grid_size.x, grid_size.y, 2.0 * MAX_RADIUS);
@@ -39,19 +36,7 @@ impl World {
             mouse_factor: 0.0,
             click_on_ui: false,
             settings: Settings::default(),
-            rules,
         }
-    }
-
-    /// Fills a rules table with random values in -1..1.
-    fn random_rules() -> [[f32; 4]; 4] {
-        let mut rules = [[0.0; 4]; 4];
-        for k1 in 0..COLORS.len() {
-            for k2 in 0..COLORS.len() {
-                rules[k1][k2] = rand::gen_range(-1.0, 1.0);
-            }
-        }
-        rules
     }
 
     /// Pulls (left click) or pushes (right click) the particles inside the mouse ring.
@@ -96,7 +81,7 @@ impl World {
     }
 
     /// Particle life force between two particles.
-    /// `r` = distance / life_radius (0..1), `rule` = rules[a][b] in -1..1.
+    /// `r` = distance / life.radius (0..1), `rule` = rules[a][b] in -1..1.
     /// Returns > 0 for attraction, < 0 for repulsion.
     fn life_force(r: f32, rule: f32) -> f32 {
         if r < BETA {
@@ -111,14 +96,8 @@ impl World {
     /// Particle life mode: each pair of nearby particles attracts or repels
     /// according to `rules[a.kind][b.kind]`, plus friction.
     fn particles_life(&mut self, dt: f32) {
-        // "Randomize rules" button: a new universe.
-        if self.settings.randomize_rules {
-            self.rules = Self::random_rules();
-            self.settings.randomize_rules = false;
-        }
-
-        let radius = self.settings.life_radius;
-        let strength = self.settings.life_strength;
+        let radius = self.settings.life.radius;
+        let strength = self.settings.life.strength;
         let n = self.particles.len();
         for i in 0..n {
             let neighbours = self.grid.neighbours(self.particles[i].pos);
@@ -137,14 +116,14 @@ impl World {
                 // e. each particle reacts with its own rule
                 let kind_a = left[i].kind;
                 let kind_b = right[0].kind;
-                let force_a = Self::life_force(r, self.rules[kind_a][kind_b]);
-                let force_b = Self::life_force(r, self.rules[kind_b][kind_a]);
+                let force_a = Self::life_force(r, self.settings.life.rules[kind_a][kind_b]);
+                let force_b = Self::life_force(r, self.settings.life.rules[kind_b][kind_a]);
                 left[i].vel += dir * force_a * strength * dt;
                 right[0].vel -= dir * force_b * strength * dt;
             }
         }
         // f. friction: the speed halves every `life_half_life` seconds, whatever the FPS.
-        let friction = 0.5_f32.powf(dt / self.settings.life_half_life);
+        let friction = 0.5_f32.powf(dt / self.settings.life.half_life);
         for particle in &mut self.particles {
             particle.vel *= friction;
         }
@@ -158,7 +137,7 @@ impl World {
         let screen = vec2(screen_width(), screen_height());
         let cell_size = match self.settings.mode {
             Mode::Classic => 2.0 * MAX_RADIUS, // collisions: up to one diameter
-            Mode::ParticuleLife => self.settings.life_radius, // forces: up to life_radius
+            Mode::ParticuleLife => self.settings.life.radius, // forces: up to life.radius
         };
         if screen != self.grid_size || cell_size != self.grid.cell_size {
             self.grid = Grid::new(screen.x, screen.y, cell_size);
@@ -172,9 +151,10 @@ impl World {
         // Decided once, on the frame the button goes down.
         if is_mouse_button_pressed(MouseButton::Left) || is_mouse_button_pressed(MouseButton::Right)
         {
-            // Over the settings panel, or over the "Settings" reopen button.
-            self.click_on_ui =
-                root_ui().is_mouse_over(mouse) || reopen_button_rect().contains(mouse);
+            // Over the settings panel, the "Settings" reopen button, or the rules table.
+            self.click_on_ui = root_ui().is_mouse_over(mouse)
+                || reopen_button_rect().contains(mouse)
+                || (self.settings.mode == Mode::ParticuleLife && rules_rect().contains(mouse));
         }
 
         self.mouse_factor = if self.click_on_ui {
@@ -187,9 +167,13 @@ impl World {
             0.0
         };
 
-        // Update the particles.
+        // Update the particles. Each mode decides the gravity and edge damping.
+        let (gravity, damping) = match self.settings.mode {
+            Mode::Classic => (self.settings.classic.gravity, self.settings.classic.damping),
+            Mode::ParticuleLife => (0.0, 1.0), // no gravity, elastic edges (friction slows them)
+        };
         for particle in &mut self.particles {
-            particle.update(dt, &self.settings);
+            particle.update(dt, gravity, damping);
         }
 
         // Update the grid.

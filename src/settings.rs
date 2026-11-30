@@ -1,21 +1,21 @@
 use macroquad::prelude::*;
-use macroquad::ui::{hash, root_ui, widgets};
+use macroquad::ui::{Ui, hash, root_ui, widgets};
+
+use crate::particle::COLORS;
+
+/// Size of one cell of the rules table, in pixels.
+const RULE_CELL: f32 = 32.0;
 
 /// Tuning values of the simulation, editable live from the settings panel.
+/// Common values live here; each mode has its own sub-struct.
 pub struct Settings {
     pub mode: Mode,
-    pub gravity: f32,
-    pub damping: f32,
+    /// Radius (px) of the mouse ring.
     pub mouse_radius: f32,
+    /// Acceleration (px/s²) applied by the mouse.
     pub mouse_strength: f32,
-    /// Particle life: distance (px) beyond which particles ignore each other.
-    pub life_radius: f32,
-    /// Particle life: strength of the forces (px/s²).
-    pub life_strength: f32,
-    /// Particle life: friction, the time (s) for the speed to halve.
-    pub life_half_life: f32,
-    /// Set by the "Randomize rules" button; `World` makes new rules and resets it.
-    pub randomize_rules: bool,
+    pub classic: ClassicSettings,
+    pub life: LifeSettings,
 }
 
 /// Which simulation runs.
@@ -25,26 +25,80 @@ pub enum Mode {
     ParticuleLife,
 }
 
+/// Settings of the classic mode.
+pub struct ClassicSettings {
+    /// Downward acceleration (px/s²).
+    pub gravity: f32,
+    /// Speed kept after bouncing off an edge (0..1).
+    pub damping: f32,
+}
+
+/// Settings of the particle life mode.
+pub struct LifeSettings {
+    /// Distance (px) beyond which particles ignore each other.
+    pub radius: f32,
+    /// Strength of the forces (px/s²).
+    pub strength: f32,
+    /// Friction: time (s) for the speed to halve.
+    pub half_life: f32,
+    /// Attraction of type `a` toward type `b`: `rules[a][b]` in -1..1 (> 0 attract, < 0 repel).
+    pub rules: [[f32; 4]; 4],
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             mode: Mode::Classic,
-            gravity: 500.0,
-            damping: 0.7,
             mouse_radius: 100.0,
             mouse_strength: 3500.0,
-            life_radius: 80.0,
-            life_strength: 800.0,
-            life_half_life: 0.04,
-            randomize_rules: false,
+            classic: ClassicSettings::default(),
+            life: LifeSettings::default(),
         }
     }
+}
+
+impl Default for ClassicSettings {
+    fn default() -> Self {
+        Self {
+            gravity: 500.0,
+            damping: 0.7,
+        }
+    }
+}
+
+impl Default for LifeSettings {
+    fn default() -> Self {
+        Self {
+            radius: 80.0,
+            strength: 800.0,
+            half_life: 0.04,
+            rules: random_rules(),
+        }
+    }
+}
+
+/// Fills a rules table with random values in -1..1.
+pub fn random_rules() -> [[f32; 4]; 4] {
+    let mut rules = [[0.0; 4]; 4];
+    for a in 0..COLORS.len() {
+        for b in 0..COLORS.len() {
+            rules[a][b] = rand::gen_range(-1.0, 1.0);
+        }
+    }
+    rules
 }
 
 /// Where the "Settings" reopen button is drawn when the panel is closed.
 /// `World` also uses it to ignore clicks on the button.
 pub fn reopen_button_rect() -> Rect {
     Rect::new(10.0, 40.0, 90.0, 26.0)
+}
+
+/// Where the rules table is drawn: top-right corner, one header row/column
+/// plus one cell per colour. `World` also uses it to ignore clicks on the table.
+pub fn rules_rect() -> Rect {
+    let size = RULE_CELL * (COLORS.len() + 1) as f32;
+    Rect::new(screen_width() - size - 10.0, 10.0, size, size)
 }
 
 /// Draws the "Settings" button shown while the panel is closed.
@@ -67,7 +121,6 @@ impl Settings {
             .close_button(true)
             .ui(&mut root_ui(), |ui| {
                 // Mode selector.
-                let old_mode = self.mode;
                 let mut index = match self.mode {
                     Mode::Classic => 0,
                     Mode::ParticuleLife => 1,
@@ -77,28 +130,11 @@ impl Settings {
                     0 => Mode::Classic,
                     _ => Mode::ParticuleLife,
                 };
-                // Mode just changed: load its default gravity.
-                if self.mode != old_mode {
-                    self.gravity = match self.mode {
-                        Mode::Classic => 500.0,
-                        Mode::ParticuleLife => 0.0,
-                    };
-                }
 
                 // Settings of the current mode only.
                 match self.mode {
-                    Mode::Classic => {
-                        ui.slider(hash!(), "gravity", -1000.0..1000.0, &mut self.gravity);
-                        ui.slider(hash!(), "damping", 0.0..1.0, &mut self.damping);
-                    }
-                    Mode::ParticuleLife => {
-                        ui.slider(hash!(), "range", 20.0..200.0, &mut self.life_radius);
-                        ui.slider(hash!(), "force", 100.0..3000.0, &mut self.life_strength);
-                        ui.slider(hash!(), "friction", 0.005..0.5, &mut self.life_half_life);
-                        if ui.button(None, "Randomize rules") {
-                            self.randomize_rules = true;
-                        }
-                    }
+                    Mode::Classic => self.classic.draw_ui(ui),
+                    Mode::ParticuleLife => self.life.draw_ui(ui),
                 }
 
                 // Mouse: every mode.
@@ -110,5 +146,68 @@ impl Settings {
                     &mut self.mouse_strength,
                 );
             })
+    }
+}
+
+impl ClassicSettings {
+    /// Draws the classic mode sliders.
+    pub fn draw_ui(&mut self, ui: &mut Ui) {
+        ui.slider(hash!(), "gravity", -1000.0..1000.0, &mut self.gravity);
+        ui.slider(hash!(), "damping", 0.0..1.0, &mut self.damping);
+    }
+}
+
+impl LifeSettings {
+    /// Draws the particle life sliders and the "Randomize rules" button.
+    pub fn draw_ui(&mut self, ui: &mut Ui) {
+        ui.slider(hash!(), "range", 20.0..200.0, &mut self.radius);
+        ui.slider(hash!(), "force", 100.0..3000.0, &mut self.strength);
+        ui.slider(hash!(), "friction", 0.005..0.5, &mut self.half_life);
+        if ui.button(None, "Randomize rules") {
+            self.rules = random_rules();
+        }
+    }
+
+    /// Draws the rules table and edits it with the mouse:
+    /// left click on a cell = +0.1, right click = -0.1.
+    /// Row `a` = the colour that reacts, column `b` = the colour it reacts to.
+    pub fn draw_rules(&mut self) {
+        let r = rules_rect();
+        let mouse = Vec2::from(mouse_position());
+
+        // Headers: a dot of each colour above its column and left of its row.
+        for k in 0..COLORS.len() {
+            let offset = (k + 1) as f32 * RULE_CELL + RULE_CELL / 2.0; // centre of cell k
+            draw_circle(r.x + offset, r.y + RULE_CELL / 2.0, 8.0, COLORS[k]); // column header
+            draw_circle(r.x + RULE_CELL / 2.0, r.y + offset, 8.0, COLORS[k]); // row header
+        }
+
+        // Cells.
+        for a in 0..COLORS.len() {
+            for b in 0..COLORS.len() {
+                // Top-left corner of the cell (+1 to skip the header row/column).
+                let x = r.x + (b + 1) as f32 * RULE_CELL;
+                let y = r.y + (a + 1) as f32 * RULE_CELL;
+                let v = self.rules[a][b];
+
+                // Colour: green = attraction, red = repulsion, brighter when |v| is big.
+                let color = if v >= 0.0 {
+                    Color::new(0.0, v, 0.0, 1.0)
+                } else {
+                    Color::new(-v, 0.0, 0.0, 1.0)
+                };
+                // Cell, with a 2 px gap between cells.
+                draw_rectangle(x, y, RULE_CELL - 2.0, RULE_CELL - 2.0, color);
+
+                // TODO 3: write the value: draw_text(&format!("{:.1}", v), x, y, font_size, WHITE)
+                //   (the y of draw_text is the text baseline, so add ~20 to y)
+
+                // TODO 4: editing: if the mouse is over this cell
+                //   (Rect::new(x, y, RULE_CELL, RULE_CELL).contains(mouse))
+                //   left click (is_mouse_button_pressed) → +0.1, right click → -0.1,
+                //   then keep it in -1..1 with .clamp(-1.0, 1.0)
+                let _ = (x, y, v, mouse); // remove this line once the TODOs use them
+            }
+        }
     }
 }
