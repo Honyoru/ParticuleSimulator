@@ -54,7 +54,7 @@ async fn main() {
             world.settings.life.draw_rules();
         }
 
-        draw_text(&format!("FPS: {}", get_fps()), 10.0, 24.0, 28.0, WHITE);
+        draw_text(format!("FPS: {}", get_fps()), 10.0, 24.0, 28.0, WHITE);
 
         next_frame().await;
     }

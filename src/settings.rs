@@ -80,9 +80,9 @@ impl Default for LifeSettings {
 /// Fills a rules table with random values in -1..1.
 pub fn random_rules() -> [[f32; 4]; 4] {
     let mut rules = [[0.0; 4]; 4];
-    for a in 0..COLORS.len() {
-        for b in 0..COLORS.len() {
-            rules[a][b] = rand::gen_range(-1.0, 1.0);
+    for row in &mut rules {
+        for rule in row {
+            *rule = rand::gen_range(-1.0, 1.0);
         }
     }
     rules
@@ -176,37 +176,41 @@ impl LifeSettings {
         let mouse = Vec2::from(mouse_position());
 
         // Headers: a dot of each colour above its column and left of its row.
-        for k in 0..COLORS.len() {
+        for (k, color) in COLORS.iter().enumerate() {
             let offset = (k + 1) as f32 * RULE_CELL + RULE_CELL / 2.0; // centre of cell k
-            draw_circle(r.x + offset, r.y + RULE_CELL / 2.0, 8.0, COLORS[k]); // column header
-            draw_circle(r.x + RULE_CELL / 2.0, r.y + offset, 8.0, COLORS[k]); // row header
+            draw_circle(r.x + offset, r.y + RULE_CELL / 2.0, 8.0, *color); // column header
+            draw_circle(r.x + RULE_CELL / 2.0, r.y + offset, 8.0, *color); // row header
         }
 
         // Cells.
-        for a in 0..COLORS.len() {
-            for b in 0..COLORS.len() {
+        for (a, row) in self.rules.iter_mut().enumerate() {
+            for (b, rule) in row.iter_mut().enumerate() {
                 // Top-left corner of the cell (+1 to skip the header row/column).
                 let x = r.x + (b + 1) as f32 * RULE_CELL;
                 let y = r.y + (a + 1) as f32 * RULE_CELL;
-                let v = self.rules[a][b];
+                let v = *rule;
 
                 // Colour: green = attraction, red = repulsion, brighter when |v| is big.
                 let color = if v >= 0.0 {
-                    Color::new(0.0, v, 0.0, 1.0)
+                    Color::new(0.0, v * 0.7, 0.0, 1.0)
                 } else {
-                    Color::new(-v, 0.0, 0.0, 1.0)
+                    Color::new(-v * 0.7, 0.0, 0.0, 1.0)
                 };
                 // Cell, with a 2 px gap between cells.
                 draw_rectangle(x, y, RULE_CELL - 2.0, RULE_CELL - 2.0, color);
 
-                // TODO 3: write the value: draw_text(&format!("{:.1}", v), x, y, font_size, WHITE)
-                //   (the y of draw_text is the text baseline, so add ~20 to y)
+                draw_text(format!("{:.1}", v), x + 2.0, y + 20.0, 16.0, WHITE);
 
-                // TODO 4: editing: if the mouse is over this cell
-                //   (Rect::new(x, y, RULE_CELL, RULE_CELL).contains(mouse))
-                //   left click (is_mouse_button_pressed) → +0.1, right click → -0.1,
-                //   then keep it in -1..1 with .clamp(-1.0, 1.0)
-                let _ = (x, y, v, mouse); // remove this line once the TODOs use them
+                // Change rule with click
+                if Rect::new(x, y, RULE_CELL, RULE_CELL).contains(mouse) {
+                    if is_mouse_button_pressed(MouseButton::Left) {
+                        *rule += 0.1;
+                    }
+                    if is_mouse_button_pressed(MouseButton::Right) {
+                        *rule -= 0.1;
+                    }
+                }
+                *rule = rule.clamp(-1.0, 1.0);
             }
         }
     }
