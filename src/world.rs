@@ -4,8 +4,11 @@ use crate::settings::*;
 use macroquad::prelude::*;
 use macroquad::ui::root_ui;
 
-/// Particle life: below this fraction of `life.radius`, particles always repel.
-const BETA: f32 = 0.3;
+// One file per mode, in src/modes/.
+#[path = "modes/classic.rs"]
+mod classic;
+#[path = "modes/life.rs"]
+mod life;
 
 pub struct World {
     particles: Vec<Particle>,
@@ -18,6 +21,8 @@ pub struct World {
     /// True if the current click started on the UI (it then belongs to the UI until released).
     click_on_ui: bool,
     pub settings: Settings,
+    /// Mode of the last frame, to notice when it changes.
+    last_mode: Mode,
 }
 
 impl World {
@@ -29,13 +34,22 @@ impl World {
         for _ in 0..count {
             particles.push(Particle::new());
         }
+        let settings = Settings::default();
         Self {
             particles,
             grid,
             grid_size,
             mouse_factor: 0.0,
             click_on_ui: false,
-            settings: Settings::default(),
+            last_mode: settings.mode,
+            settings,
+        }
+    }
+
+    /// Replaces every particle with a new random one.
+    fn reset(&mut self) {
+        for particle in &mut self.particles {
+            *particle = Particle::new();
         }
     }
 
@@ -53,85 +67,15 @@ impl World {
         }
     }
 
-    /// Classic mode: overlapping particles are pushed apart and swap velocities.
-    fn classic(&mut self) {
-        let n = self.particles.len();
-        for i in 0..n {
-            let neighbours = self.grid.neighbours(self.particles[i].pos);
-            for j in neighbours {
-                if j <= i {
-                    continue;
-                }
-                let (left, right) = self.particles.split_at_mut(j);
-                let pos_a = left[i].pos;
-                let pos_b = right[0].pos;
-                let r_a = left[i].radius;
-                let r_b = right[0].radius;
-                let distance = pos_a.distance(pos_b);
-                if distance < r_a + r_b {
-                    let overlap = (r_a + r_b) - distance;
-                    let dir = (pos_b - pos_a).normalize_or_zero();
-
-                    left[i].pos -= dir * (overlap / 2.0);
-                    right[0].pos += dir * (overlap / 2.0);
-                    std::mem::swap(&mut left[i].vel, &mut right[0].vel)
-                }
-            }
-        }
-    }
-
-    /// Particle life force between two particles.
-    /// `r` = distance / life.radius (0..1), `rule` = rules[a][b] in -1..1.
-    /// Returns > 0 for attraction, < 0 for repulsion.
-    fn life_force(r: f32, rule: f32) -> f32 {
-        if r < BETA {
-            r / BETA - 1.0 // too close: always repel (-1 at contact, 0 at BETA)
-        } else if r < 1.0 {
-            rule * (1.0 - (2.0 * r - 1.0 - BETA).abs() / (1.0 - BETA)) // triangle peak
-        } else {
-            0.0 // too far: no effect
-        }
-    }
-
-    /// Particle life mode: each pair of nearby particles attracts or repels
-    /// according to `rules[a.kind][b.kind]`, plus friction.
-    fn particles_life(&mut self, dt: f32) {
-        let radius = self.settings.life.radius;
-        let strength = self.settings.life.strength;
-        let n = self.particles.len();
-        for i in 0..n {
-            let neighbours = self.grid.neighbours(self.particles[i].pos);
-            for j in neighbours {
-                if j <= i {
-                    continue;
-                }
-                let (left, right) = self.particles.split_at_mut(j);
-                let delta = right[0].pos - left[i].pos;
-                let distance = delta.length();
-                if distance == 0.0 || distance >= radius {
-                    continue;
-                }
-                let dir = delta / distance; // c. unit vector a → b
-                let r = distance / radius; // d. 0..1
-                // e. each particle reacts with its own rule
-                let kind_a = left[i].kind;
-                let kind_b = right[0].kind;
-                let force_a = Self::life_force(r, self.settings.life.rules[kind_a][kind_b]);
-                let force_b = Self::life_force(r, self.settings.life.rules[kind_b][kind_a]);
-                left[i].vel += dir * force_a * strength * dt;
-                right[0].vel -= dir * force_b * strength * dt;
-            }
-        }
-        // f. friction: the speed halves every `life_half_life` seconds, whatever the FPS.
-        let friction = 0.5_f32.powf(dt / self.settings.life.half_life);
-        for particle in &mut self.particles {
-            particle.vel *= friction;
-        }
-    }
-
     /// Advances the simulation by `dt` seconds: moves the particles, rebuilds the grid,
     /// applies the mouse force, then the current mode's interactions.
     pub fn update(&mut self, dt: f32) {
+        // New particles when the mode changes.
+        if self.settings.mode != self.last_mode {
+            self.last_mode = self.settings.mode;
+            self.reset();
+        }
+
         // Rebuild the grid if the window size or the mode's cell size changed
         // (fullscreen, resize, mode switch, range slider). The cell must cover the interaction distance.
         let screen = vec2(screen_width(), screen_height());
