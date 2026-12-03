@@ -4,7 +4,7 @@ A real-time 2D particle simulation written in Rust, built as a project to learn 
 
 > 🚧 Work in progress
 
-![Latest demo: particle life](assets/demo-05-particle-life.gif)
+![Latest demo: color modes](assets/demo-06-color-modes.gif)
 
 ## Features
 
@@ -14,15 +14,26 @@ A real-time 2D particle simulation written in Rust, built as a project to learn 
 - [x] Spatial grid to speed up collisions
 - [x] Mouse attract / repel
 - [x] Settings panel with sliders
-- [x] Mode menu: Classic / Particle life
+- [x] Mode menu: Classic / Particle life / Color speed / Color life
+- [x] Reset button, and new particles on each mode change
 - [x] Particle life: colour types with random attraction rules
-- [ ] Continuous-colour particle life
+- [x] Editable rules table
+- [x] Color speed: the colour shows the speed
+- [x] Color life: continuous-colour particle life
 - [ ] Boids
 - [ ] Multithreading with rayon
 
 ## Progress
 
 Demos recorded along the way, newest first.
+
+### 06 · Color modes
+
+Two new modes. **Color speed** is the Classic mode with colours that show the speed, from blue (slow) to red (fast).
+**Color life** is particle life without types: each particle has its own random colour, and a 3×3 table says how much red, green and blue attract or repel each other.
+The rules tables can be edited live (left click: +0.1, right click: −0.1), and a Reset button creates new particles.
+
+![Color modes](assets/demo-06-color-modes.gif)
 
 ### 05 · Particle life
 

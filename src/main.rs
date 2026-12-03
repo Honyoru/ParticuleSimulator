@@ -5,7 +5,6 @@ mod particle;
 mod settings;
 mod world;
 
-use settings::Mode;
 use world::World;
 
 fn window_conf() -> Conf {
@@ -49,10 +48,8 @@ async fn main() {
             show_settings = true;
         }
 
-        // Rules table: particle life only.
-        if world.settings.mode == Mode::ParticuleLife {
-            world.settings.life.draw_rules();
-        }
+        // Rules table: life modes only.
+        world.settings.draw_rules();
 
         draw_text(format!("FPS: {}", get_fps()), 10.0, 24.0, 28.0, WHITE);
 

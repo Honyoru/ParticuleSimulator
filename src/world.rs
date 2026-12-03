@@ -6,6 +6,7 @@ use macroquad::ui::root_ui;
 
 // One file per mode, in src/world/.
 mod classic;
+mod color_life;
 mod color_speed;
 mod life;
 
@@ -53,6 +54,7 @@ impl World {
                 Mode::Classic => {}
                 Mode::ParticuleLife => particle.color = COLORS[particle.kind],
                 Mode::ColorSpeed => {}
+                Mode::ColorLife => {}
             }
         }
     }
@@ -86,7 +88,8 @@ impl World {
         let screen = vec2(screen_width(), screen_height());
         let cell_size = match self.settings.mode {
             Mode::Classic | Mode::ColorSpeed => 2.0 * MAX_RADIUS, // collisions: up to one diameter
-            Mode::ParticuleLife => self.settings.life.radius,     // forces: up to life.radius
+            Mode::ParticuleLife => self.settings.life.radius,     // forces: up to the radius
+            Mode::ColorLife => self.settings.color_life.radius,
         };
         if screen != self.grid_size || cell_size != self.grid.cell_size {
             self.grid = Grid::new(screen.x, screen.y, cell_size);
@@ -103,7 +106,7 @@ impl World {
             // Over the settings panel, the "Settings" reopen button, or the rules table.
             self.click_on_ui = root_ui().is_mouse_over(mouse)
                 || reopen_button_rect().contains(mouse)
-                || (self.settings.mode == Mode::ParticuleLife && rules_rect().contains(mouse));
+                || self.settings.is_over_rules(mouse);
         }
 
         self.mouse_factor = if self.click_on_ui {
@@ -121,7 +124,7 @@ impl World {
             Mode::Classic | Mode::ColorSpeed => {
                 (self.settings.classic.gravity, self.settings.classic.damping)
             }
-            Mode::ParticuleLife => (0.0, 1.0), // no gravity, elastic edges (friction slows them)
+            Mode::ParticuleLife | Mode::ColorLife => (0.0, 1.0), // no gravity, elastic edges (friction slows them)
         };
         for particle in &mut self.particles {
             particle.update(dt, gravity, damping);
@@ -144,6 +147,7 @@ impl World {
                 self.classic();
                 self.color_speed();
             }
+            Mode::ColorLife => self.color_life(dt),
         }
     }
 

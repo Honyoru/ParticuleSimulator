@@ -15,7 +15,10 @@ pub struct Settings {
     /// Acceleration (px/s²) applied by the mouse.
     pub mouse_strength: f32,
     pub classic: ClassicSettings,
-    pub life: LifeSettings,
+    /// Particle life: one rule per pair of types.
+    pub life: LifeSettings<{ COLORS.len() }>,
+    /// Color life: one rule per pair of channels (red, green, blue).
+    pub color_life: LifeSettings<3>,
     /// True when the Reset button was clicked; `World` sets it back to false.
     pub reset: bool,
 }
@@ -26,6 +29,7 @@ pub enum Mode {
     Classic,
     ParticuleLife,
     ColorSpeed,
+    ColorLife,
 }
 
 /// Settings of the classic mode.
@@ -36,8 +40,8 @@ pub struct ClassicSettings {
     pub damping: f32,
 }
 
-/// Settings of the particle life mode.
-pub struct LifeSettings {
+/// Settings of a life mode, with an `N` x `N` rules table.
+pub struct LifeSettings<const N: usize> {
     /// Distance (px) beyond which particles ignore each other.
     pub radius: f32,
     /// Strength of the forces (px/s²).
@@ -45,7 +49,7 @@ pub struct LifeSettings {
     /// Friction: time (s) for the speed to halve.
     pub half_life: f32,
     /// Attraction of type `a` toward type `b`: `rules[a][b]` in -1..1 (> 0 attract, < 0 repel).
-    pub rules: [[f32; 4]; 4],
+    pub rules: [[f32; N]; N],
 }
 
 impl Default for Settings {
@@ -56,6 +60,7 @@ impl Default for Settings {
             mouse_strength: 3500.0,
             classic: ClassicSettings::default(),
             life: LifeSettings::default(),
+            color_life: LifeSettings::default(),
             reset: false,
         }
     }
@@ -70,7 +75,7 @@ impl Default for ClassicSettings {
     }
 }
 
-impl Default for LifeSettings {
+impl<const N: usize> Default for LifeSettings<N> {
     fn default() -> Self {
         Self {
             radius: 80.0,
@@ -82,8 +87,8 @@ impl Default for LifeSettings {
 }
 
 /// Fills a rules table with random values in -1..1.
-pub fn random_rules() -> [[f32; 4]; 4] {
-    let mut rules = [[0.0; 4]; 4];
+pub fn random_rules<const N: usize>() -> [[f32; N]; N] {
+    let mut rules = [[0.0; N]; N];
     for row in &mut rules {
         for rule in row {
             *rule = rand::gen_range(-1.0, 1.0);
@@ -99,9 +104,9 @@ pub fn reopen_button_rect() -> Rect {
 }
 
 /// Where the rules table is drawn: top-right corner, one header row/column
-/// plus one cell per colour. `World` also uses it to ignore clicks on the table.
-pub fn rules_rect() -> Rect {
-    let size = RULE_CELL * (COLORS.len() + 1) as f32;
+/// plus `n` x `n` cells.
+fn rules_rect(n: usize) -> Rect {
+    let size = RULE_CELL * (n + 1) as f32;
     Rect::new(screen_width() - size - 10.0, 10.0, size, size)
 }
 
@@ -129,17 +134,19 @@ impl Settings {
                     Mode::Classic => 0,
                     Mode::ParticuleLife => 1,
                     Mode::ColorSpeed => 2,
+                    Mode::ColorLife => 3,
                 };
                 ui.combo_box(
                     hash!(),
                     "mode",
-                    &["Classic", "Particle life", "Color speed"],
+                    &["Classic", "Particle life", "Color speed", "Color life"],
                     &mut index,
                 );
                 self.mode = match index {
                     0 => Mode::Classic,
                     1 => Mode::ParticuleLife,
-                    _ => Mode::ColorSpeed,
+                    2 => Mode::ColorSpeed,
+                    _ => Mode::ColorLife,
                 };
 
                 // Reset button, to the right of the mode menu.
@@ -152,6 +159,7 @@ impl Settings {
                     Mode::Classic => self.classic.draw_ui(ui),
                     Mode::ParticuleLife => self.life.draw_ui(ui),
                     Mode::ColorSpeed => self.classic.draw_ui(ui),
+                    Mode::ColorLife => self.color_life.draw_ui(ui),
                 }
 
                 // Mouse: every mode.
@@ -166,6 +174,27 @@ impl Settings {
     }
 }
 
+impl Settings {
+    /// Draws the rules table of the current mode, if it has one.
+    pub fn draw_rules(&mut self) {
+        match self.mode {
+            Mode::Classic | Mode::ColorSpeed => {}
+            Mode::ParticuleLife => self.life.draw_rules(),
+            Mode::ColorLife => self.color_life.draw_rules(),
+        }
+    }
+
+    /// True if `mouse` is over the rules table of the current mode.
+    /// `World` uses it to ignore clicks on the table.
+    pub fn is_over_rules(&self, mouse: Vec2) -> bool {
+        match self.mode {
+            Mode::Classic | Mode::ColorSpeed => false,
+            Mode::ParticuleLife => rules_rect(self.life.rules.len()).contains(mouse),
+            Mode::ColorLife => rules_rect(self.color_life.rules.len()).contains(mouse),
+        }
+    }
+}
+
 impl ClassicSettings {
     /// Draws the classic mode sliders.
     pub fn draw_ui(&mut self, ui: &mut Ui) {
@@ -174,8 +203,8 @@ impl ClassicSettings {
     }
 }
 
-impl LifeSettings {
-    /// Draws the particle life sliders and the "Randomize rules" button.
+impl<const N: usize> LifeSettings<N> {
+    /// Draws the life sliders and the "Randomize rules" button.
     pub fn draw_ui(&mut self, ui: &mut Ui) {
         ui.slider(hash!(), "range", 20.0..200.0, &mut self.radius);
         ui.slider(hash!(), "force", 100.0..3000.0, &mut self.strength);
@@ -189,11 +218,11 @@ impl LifeSettings {
     /// left click on a cell = +0.1, right click = -0.1.
     /// Row `a` = the colour that reacts, column `b` = the colour it reacts to.
     pub fn draw_rules(&mut self) {
-        let r = rules_rect();
+        let r = rules_rect(N);
         let mouse = Vec2::from(mouse_position());
 
         // Headers: a dot of each colour above its column and left of its row.
-        for (k, color) in COLORS.iter().enumerate() {
+        for (k, color) in COLORS.iter().take(N).enumerate() {
             let offset = (k + 1) as f32 * RULE_CELL + RULE_CELL / 2.0; // centre of cell k
             draw_circle(r.x + offset, r.y + RULE_CELL / 2.0, 8.0, *color); // column header
             draw_circle(r.x + RULE_CELL / 2.0, r.y + offset, 8.0, *color); // row header

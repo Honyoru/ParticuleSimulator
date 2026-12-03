@@ -9,7 +9,7 @@ impl World {
     /// Particle life force between two particles.
     /// `r` = distance / life.radius (0..1), `rule` = rules[a][b] in -1..1.
     /// Returns > 0 for attraction, < 0 for repulsion.
-    fn life_force(r: f32, rule: f32) -> f32 {
+    pub(super) fn life_force(r: f32, rule: f32) -> f32 {
         if r < BETA {
             r / BETA - 1.0 // too close: always repel (-1 at contact, 0 at BETA)
         } else if r < 1.0 {
