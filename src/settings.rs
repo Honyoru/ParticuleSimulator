@@ -16,6 +16,8 @@ pub struct Settings {
     pub mouse_strength: f32,
     pub classic: ClassicSettings,
     pub life: LifeSettings,
+    /// True when the Reset button was clicked; `World` sets it back to false.
+    pub reset: bool,
 }
 
 /// Which simulation runs.
@@ -23,6 +25,7 @@ pub struct Settings {
 pub enum Mode {
     Classic,
     ParticuleLife,
+    ColorSpeed,
 }
 
 /// Settings of the classic mode.
@@ -53,6 +56,7 @@ impl Default for Settings {
             mouse_strength: 3500.0,
             classic: ClassicSettings::default(),
             life: LifeSettings::default(),
+            reset: false,
         }
     }
 }
@@ -124,17 +128,30 @@ impl Settings {
                 let mut index = match self.mode {
                     Mode::Classic => 0,
                     Mode::ParticuleLife => 1,
+                    Mode::ColorSpeed => 2,
                 };
-                ui.combo_box(hash!(), "mode", &["Classic", "Particle life"], &mut index);
+                ui.combo_box(
+                    hash!(),
+                    "mode",
+                    &["Classic", "Particle life", "Color speed"],
+                    &mut index,
+                );
                 self.mode = match index {
                     0 => Mode::Classic,
-                    _ => Mode::ParticuleLife,
+                    1 => Mode::ParticuleLife,
+                    _ => Mode::ColorSpeed,
                 };
+
+                // Reset button, to the right of the mode menu.
+                if ui.button(vec2(230.0, 2.0), "Reset") {
+                    self.reset = true;
+                }
 
                 // Settings of the current mode only.
                 match self.mode {
                     Mode::Classic => self.classic.draw_ui(ui),
                     Mode::ParticuleLife => self.life.draw_ui(ui),
+                    Mode::ColorSpeed => self.classic.draw_ui(ui),
                 }
 
                 // Mouse: every mode.

@@ -4,10 +4,9 @@ use crate::settings::*;
 use macroquad::prelude::*;
 use macroquad::ui::root_ui;
 
-// One file per mode, in src/modes/.
-#[path = "modes/classic.rs"]
+// One file per mode, in src/world/.
 mod classic;
-#[path = "modes/life.rs"]
+mod color_speed;
 mod life;
 
 pub struct World {
@@ -50,6 +49,11 @@ impl World {
     fn reset(&mut self) {
         for particle in &mut self.particles {
             *particle = Particle::new();
+            match self.settings.mode {
+                Mode::Classic => {}
+                Mode::ParticuleLife => particle.color = COLORS[particle.kind],
+                Mode::ColorSpeed => {}
+            }
         }
     }
 
@@ -70,9 +74,10 @@ impl World {
     /// Advances the simulation by `dt` seconds: moves the particles, rebuilds the grid,
     /// applies the mouse force, then the current mode's interactions.
     pub fn update(&mut self, dt: f32) {
-        // New particles when the mode changes.
-        if self.settings.mode != self.last_mode {
+        // New particles when the mode changes or the Reset button is clicked.
+        if self.settings.mode != self.last_mode || self.settings.reset {
             self.last_mode = self.settings.mode;
+            self.settings.reset = false;
             self.reset();
         }
 
@@ -80,8 +85,8 @@ impl World {
         // (fullscreen, resize, mode switch, range slider). The cell must cover the interaction distance.
         let screen = vec2(screen_width(), screen_height());
         let cell_size = match self.settings.mode {
-            Mode::Classic => 2.0 * MAX_RADIUS, // collisions: up to one diameter
-            Mode::ParticuleLife => self.settings.life.radius, // forces: up to life.radius
+            Mode::Classic | Mode::ColorSpeed => 2.0 * MAX_RADIUS, // collisions: up to one diameter
+            Mode::ParticuleLife => self.settings.life.radius,     // forces: up to life.radius
         };
         if screen != self.grid_size || cell_size != self.grid.cell_size {
             self.grid = Grid::new(screen.x, screen.y, cell_size);
@@ -113,7 +118,9 @@ impl World {
 
         // Update the particles. Each mode decides the gravity and edge damping.
         let (gravity, damping) = match self.settings.mode {
-            Mode::Classic => (self.settings.classic.gravity, self.settings.classic.damping),
+            Mode::Classic | Mode::ColorSpeed => {
+                (self.settings.classic.gravity, self.settings.classic.damping)
+            }
             Mode::ParticuleLife => (0.0, 1.0), // no gravity, elastic edges (friction slows them)
         };
         for particle in &mut self.particles {
@@ -133,8 +140,13 @@ impl World {
         match self.settings.mode {
             Mode::Classic => self.classic(),
             Mode::ParticuleLife => self.particles_life(dt),
+            Mode::ColorSpeed => {
+                self.classic();
+                self.color_speed();
+            }
         }
     }
+
     /// Draw everything.
     pub fn draw(&self) {
         // Draw particles.

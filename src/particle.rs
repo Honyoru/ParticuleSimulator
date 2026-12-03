@@ -16,22 +16,18 @@ pub struct Particle {
 }
 
 impl Particle {
-    /// Creates a particle with a random position, velocity, radius and type
-    /// (its colour comes from the type).
+    /// Creates a particle with a random position, velocity, radius, color and type
     pub fn new() -> Self {
         let kind = rand::gen_range(0, COLORS.len());
         let radius = rand::gen_range(MIN_RADIUS, MAX_RADIUS);
         let x = rand::gen_range(radius, screen_width() - radius);
         let y = rand::gen_range(radius, screen_height() - radius);
-        let color = COLORS[kind];
-        /*
         let color = Color::new(
             rand::gen_range(0.0, 1.0),
             rand::gen_range(0.0, 1.0),
             rand::gen_range(0.0, 1.0),
             1.0,
         );
-        */
         Self {
             pos: Vec2::new(x, y),
             vel: Vec2::new(
