@@ -11,17 +11,18 @@ A real-time 2D particle simulation written in Rust, built as a project to learn 
 - [x] Window, render loop and FPS counter
 - [x] Particles with gravity and edge bounces
 - [x] Particle-particle collisions (naive O(n²))
-- [x] Spatial grid to speed up collisions
+- [x] Spatial grid to speed up collisions and forces
 - [x] Mouse attract / repel
 - [x] Settings panel with sliders
 - [x] Mode menu: Classic / Particle life / Color speed / Color life / Boids
 - [x] Reset button, and new particles on each mode change
+- [x] Particle count slider (100 to 20 000)
 - [x] Particle life: colour types with random attraction rules
 - [x] Editable rules table
 - [x] Color speed: the colour shows the speed
 - [x] Color life: continuous-colour particle life
 - [x] Boids: flocking with separation, alignment and cohesion
-- [ ] Multithreading with rayon
+- [x] Multithreading with rayon
 
 ## Progress
 
@@ -76,6 +77,40 @@ Particles bounce off each other and stack up instead of passing through (naive O
 
 ![Gravity and bounces](assets/demo-01-gravity.gif)
 
+## Performance
+
+Measured in release mode, 1280×720 window, VSync off, on an Intel Core i5-9300H (4 cores, 8 threads).
+"Update" is the time the simulation takes per frame; the rest of the frame is drawing.
+
+### Spatial grid (Classic mode, collisions)
+
+Without the grid, every particle is compared with every other one (O(n²)). With it, only the particles in the 9 nearby cells are compared.
+Measured when the grid was added, on an earlier version of the code.
+
+| Particles | Naive O(n²) | Spatial grid |
+|---:|---:|---:|
+| 1 000 | 500 FPS | 850 FPS |
+| 2 000 | 160 FPS | 350 FPS |
+| 5 000 | 33 FPS | 130 FPS |
+| 20 000 | – | 30 FPS |
+
+### Multithreading with rayon
+
+The forces of Particle life, Color life and Boids are computed in two passes: every thread first **reads** the particles to compute their speed changes, then each particle **applies** its own change. No two threads ever write to the same particle.
+Classic collisions stay on one thread, because each collision changes two particles at once.
+
+| Mode | Particles | Update before | Update after | FPS before | FPS after |
+|---|---:|---:|---:|---:|---:|
+| Particle life | 1 000 | 1.4 ms | 0.7 ms | 299 | 365 |
+| Particle life | 5 000 | 23.8 ms | 6.9 ms | 35 | 78 |
+| Particle life | 20 000 | 292 ms | 73 ms | 4 | 11 |
+| Boids | 1 000 | 1.0 ms | 0.6 ms | 385 | 436 |
+| Boids | 5 000 | 10.2 ms | 3.0 ms | 66 | 118 |
+| Boids | 20 000 | 119 ms | 26 ms | 8 | 23 |
+| Classic | 20 000 | 26 ms | 26 ms | 23 | 24 |
+
+About **4× faster** for the heavy modes. With 20 000 particles, Classic is limited by drawing, not by the simulation.
+
 ## Running
 
 Requires [Rust](https://rustup.rs/).
@@ -95,4 +130,5 @@ cargo run --release
 
 ## Built with
 
-- [macroquad](https://github.com/not-fl3/macroquad): window, rendering, input
+- [macroquad](https://github.com/not-fl3/macroquad): window, rendering, input, settings panel
+- [rayon](https://github.com/rayon-rs/rayon): multithreading

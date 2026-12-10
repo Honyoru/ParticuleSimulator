@@ -4,6 +4,8 @@ use super::World;
 
 impl World {
     /// Classic mode: overlapping particles are pushed apart and swap velocities.
+    /// Runs on one thread: each collision changes two particles at once, so two threads
+    /// could change the same particle at the same time.
     pub(super) fn classic(&mut self) {
         let n = self.particles.len();
         for i in 0..n {

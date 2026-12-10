@@ -1,6 +1,8 @@
 //! Particle life mode: forces between particle types.
 
 use super::World;
+use macroquad::prelude::*;
+use rayon::prelude::*;
 
 /// Particle life: below this fraction of `life.radius`, particles always repel.
 const BETA: f32 = 0.3;
@@ -24,34 +26,44 @@ impl World {
     pub(super) fn particles_life(&mut self, dt: f32) {
         let radius = self.settings.life.radius;
         let strength = self.settings.life.strength;
-        let n = self.particles.len();
-        for i in 0..n {
-            let neighbours = self.grid.neighbours(self.particles[i].pos);
-            for j in neighbours {
-                if j <= i {
-                    continue;
+        let rules = &self.settings.life.rules;
+        let particles = &self.particles;
+        let grid = &self.grid;
+
+        // 1. Read only, in parallel: the speed change of each particle `a`,
+        // from all its neighbours `b`. Each thread only reads, so they can't conflict.
+        let changes: Vec<Vec2> = particles
+            .par_iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let mut change = Vec2::ZERO;
+                for j in grid.neighbours(a.pos) {
+                    if j == i {
+                        continue; // not its own neighbour
+                    }
+                    let b = &particles[j];
+                    let delta = b.pos - a.pos;
+                    let distance = delta.length();
+                    if distance == 0.0 || distance >= radius {
+                        continue;
+                    }
+                    let dir = delta / distance; // unit vector a → b
+                    let r = distance / radius; // 0..1
+                    // `a` reacts with its own rule toward `b`.
+                    change += dir * Self::life_force(r, rules[a.kind][b.kind]);
                 }
-                let (left, right) = self.particles.split_at_mut(j);
-                let delta = right[0].pos - left[i].pos;
-                let distance = delta.length();
-                if distance == 0.0 || distance >= radius {
-                    continue;
-                }
-                let dir = delta / distance; // unit vector a → b
-                let r = distance / radius; // 0..1
-                // Each particle reacts with its own rule.
-                let kind_a = left[i].kind;
-                let kind_b = right[0].kind;
-                let force_a = Self::life_force(r, self.settings.life.rules[kind_a][kind_b]);
-                let force_b = Self::life_force(r, self.settings.life.rules[kind_b][kind_a]);
-                left[i].vel += dir * force_a * strength * dt;
-                right[0].vel -= dir * force_b * strength * dt;
-            }
-        }
-        // Friction: the speed halves every `half_life` seconds, whatever the FPS.
+                change * strength * dt
+            })
+            .collect();
+
+        // 2. Write, in parallel: apply the changes, then the friction
+        // (the speed halves every `half_life` seconds, whatever the FPS).
         let friction = 0.5_f32.powf(dt / self.settings.life.half_life);
-        for particle in &mut self.particles {
-            particle.vel *= friction;
-        }
+        self.particles
+            .par_iter_mut()
+            .zip(changes)
+            .for_each(|(particle, change)| {
+                particle.vel = (particle.vel + change) * friction;
+            });
     }
 }

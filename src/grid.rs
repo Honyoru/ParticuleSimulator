@@ -1,5 +1,5 @@
-//! Spatial grid: splits the screen into square cells so collisions only
-//! need to be checked between particles in the same or neighbouring cells.
+//! Spatial grid: splits the screen into square cells so interactions (collisions,
+//! forces, boids) only need to be checked between particles in the same or neighbouring cells.
 //!
 //! Each frame:
 //! 1. `clear()` the grid
@@ -11,7 +11,7 @@ use macroquad::prelude::*;
 pub struct Grid {
     /// Width and height of one cell, in pixels.
     /// Must be >= the interaction distance (particle diameter for collisions,
-    /// interaction radius for particle life), so the 3x3 search finds every neighbour.
+    /// interaction radius for the life modes and boids), so the 3x3 search finds every neighbour.
     pub cell_size: f32,
     /// Number of columns (cells along x).
     cols: usize,

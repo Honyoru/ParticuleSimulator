@@ -2,6 +2,7 @@
 
 use super::World;
 use macroquad::prelude::*;
+use rayon::prelude::*;
 
 /// Attraction of colour `a` toward colour `b`, in -1..1 (> 0 attract, < 0 repel).
 fn color_attraction(a: Color, b: Color, rules: &[[f32; 3]; 3]) -> f32 {
@@ -23,33 +24,45 @@ impl World {
     pub(super) fn color_life(&mut self, dt: f32) {
         let radius = self.settings.color_life.radius;
         let strength = self.settings.color_life.strength;
-        let n = self.particles.len();
-        for i in 0..n {
-            let neighbours = self.grid.neighbours(self.particles[i].pos);
-            for j in neighbours {
-                if j <= i {
-                    continue;
+        let rules = &self.settings.color_life.rules;
+        let particles = &self.particles;
+        let grid = &self.grid;
+
+        // 1. Read only, in parallel: the speed change of each particle `a`,
+        // from all its neighbours `b`.
+        let changes: Vec<Vec2> = particles
+            .par_iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let mut change = Vec2::ZERO;
+                for j in grid.neighbours(a.pos) {
+                    if j == i {
+                        continue; // not its own neighbour
+                    }
+                    let b = &particles[j];
+                    let delta = b.pos - a.pos;
+                    let distance = delta.length();
+                    if distance == 0.0 || distance >= radius {
+                        continue;
+                    }
+                    let dir = delta / distance; // unit vector a → b
+                    let r = distance / radius; // 0..1
+                    // `a` reacts with its own attraction toward `b`.
+                    let rule = color_attraction(a.color, b.color, rules);
+                    change += dir * Self::life_force(r, rule);
                 }
-                let (left, right) = self.particles.split_at_mut(j);
-                let delta = right[0].pos - left[i].pos;
-                let distance = delta.length();
-                if distance == 0.0 || distance >= radius {
-                    continue;
-                }
-                let dir = delta / distance; // unit vector a → b
-                let r = distance / radius; // 0..1
-                // Each particle reacts with its own attraction.
-                let rules = &self.settings.color_life.rules;
-                let rule_a = color_attraction(left[i].color, right[0].color, rules);
-                let rule_b = color_attraction(right[0].color, left[i].color, rules);
-                left[i].vel += dir * Self::life_force(r, rule_a) * strength * dt;
-                right[0].vel -= dir * Self::life_force(r, rule_b) * strength * dt;
-            }
-        }
-        // Friction: the speed halves every `half_life` seconds, whatever the FPS.
+                change * strength * dt
+            })
+            .collect();
+
+        // 2. Write, in parallel: apply the changes, then the friction
+        // (the speed halves every `half_life` seconds, whatever the FPS).
         let friction = 0.5_f32.powf(dt / self.settings.color_life.half_life);
-        for particle in &mut self.particles {
-            particle.vel *= friction;
-        }
+        self.particles
+            .par_iter_mut()
+            .zip(changes)
+            .for_each(|(particle, change)| {
+                particle.vel = (particle.vel + change) * friction;
+            });
     }
 }

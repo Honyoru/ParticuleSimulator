@@ -41,19 +41,20 @@ impl Particle {
     }
 
     /// Moves the particle: `gravity` (px/s²), movement, bouncing off the edges
-    /// (keeping `damping` of the speed, 0..1).
-    pub fn update(&mut self, dt: f32, gravity: f32, damping: f32) {
+    /// (keeping `damping` of the speed, 0..1). `screen` is the window size: it is passed in
+    /// because macroquad functions like `screen_width()` only work on the main thread.
+    pub fn update(&mut self, dt: f32, gravity: f32, damping: f32, screen: Vec2) {
         self.vel.y += gravity * dt;
         self.pos += self.vel * dt;
-        if self.pos.x + self.radius > screen_width() {
-            self.pos.x = screen_width() - self.radius;
+        if self.pos.x + self.radius > screen.x {
+            self.pos.x = screen.x - self.radius;
             self.vel.x = -self.vel.x.abs() * damping;
         } else if self.pos.x - self.radius < 0.0 {
             self.pos.x = self.radius;
             self.vel.x = self.vel.x.abs() * damping;
         }
-        if self.pos.y + self.radius > screen_height() {
-            self.pos.y = screen_height() - self.radius;
+        if self.pos.y + self.radius > screen.y {
+            self.pos.y = screen.y - self.radius;
             self.vel.y = -self.vel.y.abs() * damping;
         } else if self.pos.y - self.radius < 0.0 {
             self.pos.y = self.radius;

@@ -3,6 +3,7 @@ use crate::particle::*;
 use crate::settings::*;
 use macroquad::prelude::*;
 use macroquad::ui::root_ui;
+use rayon::prelude::*;
 
 // One file per mode, in src/world/.
 mod boids;
@@ -73,12 +74,15 @@ impl World {
         if self.mouse_factor == 0.0 {
             return; // no click: nothing to do
         }
-        for particle in &mut self.particles {
-            if particle.pos.distance(mouse) < self.settings.mouse_radius {
+        let radius = self.settings.mouse_radius;
+        let accel = self.mouse_factor * self.settings.mouse_strength * dt;
+        // In parallel: each particle only changes itself.
+        self.particles.par_iter_mut().for_each(|particle| {
+            if particle.pos.distance(mouse) < radius {
                 let dir = (mouse - particle.pos).normalize_or_zero();
-                particle.vel += dir * self.mouse_factor * self.settings.mouse_strength * dt;
+                particle.vel += dir * accel;
             }
-        }
+        });
     }
 
     /// Advances the simulation by `dt` seconds: moves the particles, rebuilds the grid,
@@ -142,11 +146,12 @@ impl World {
             }
             Mode::ParticuleLife | Mode::ColorLife | Mode::Boids => (0.0, 1.0), // no gravity, elastic edges (friction slows them)
         };
-        for particle in &mut self.particles {
-            particle.update(dt, gravity, damping);
-        }
+        // In parallel: each particle only changes itself.
+        self.particles
+            .par_iter_mut()
+            .for_each(|particle| particle.update(dt, gravity, damping, screen));
 
-        // Update the grid.
+        // Update the grid (one thread: every particle writes into the same grid).
         self.grid.clear();
         for (i, particle) in self.particles.iter().enumerate() {
             self.grid.insert(i, particle.pos);
