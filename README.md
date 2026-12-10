@@ -2,8 +2,6 @@
 
 A real-time 2D particle simulation written in Rust, built as a project to learn the language.
 
-> 🚧 Work in progress
-
 ![Latest demo: boids](assets/demo-07-boids.gif)
 
 ## Features
