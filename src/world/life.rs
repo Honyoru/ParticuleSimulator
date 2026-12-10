@@ -37,9 +37,9 @@ impl World {
                 if distance == 0.0 || distance >= radius {
                     continue;
                 }
-                let dir = delta / distance; // c. unit vector a → b
-                let r = distance / radius; // d. 0..1
-                // e. each particle reacts with its own rule
+                let dir = delta / distance; // unit vector a → b
+                let r = distance / radius; // 0..1
+                // Each particle reacts with its own rule.
                 let kind_a = left[i].kind;
                 let kind_b = right[0].kind;
                 let force_a = Self::life_force(r, self.settings.life.rules[kind_a][kind_b]);
@@ -48,7 +48,7 @@ impl World {
                 right[0].vel -= dir * force_b * strength * dt;
             }
         }
-        // f. friction: the speed halves every `life_half_life` seconds, whatever the FPS.
+        // Friction: the speed halves every `half_life` seconds, whatever the FPS.
         let friction = 0.5_f32.powf(dt / self.settings.life.half_life);
         for particle in &mut self.particles {
             particle.vel *= friction;

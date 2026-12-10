@@ -5,6 +5,7 @@ use macroquad::prelude::*;
 use macroquad::ui::root_ui;
 
 // One file per mode, in src/world/.
+mod boids;
 mod classic;
 mod color_life;
 mod color_speed;
@@ -150,7 +151,7 @@ impl World {
                 self.color_speed();
             }
             Mode::ColorLife => self.color_life(dt),
-            Mode::Boids => {} // rules: B3
+            Mode::Boids => self.boids(dt),
         }
     }
 

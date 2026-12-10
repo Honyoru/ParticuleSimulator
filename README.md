@@ -4,7 +4,7 @@ A real-time 2D particle simulation written in Rust, built as a project to learn 
 
 > 🚧 Work in progress
 
-![Latest demo: color modes](assets/demo-06-color-modes.gif)
+![Latest demo: boids](assets/demo-07-boids.gif)
 
 ## Features
 
@@ -14,18 +14,26 @@ A real-time 2D particle simulation written in Rust, built as a project to learn 
 - [x] Spatial grid to speed up collisions
 - [x] Mouse attract / repel
 - [x] Settings panel with sliders
-- [x] Mode menu: Classic / Particle life / Color speed / Color life
+- [x] Mode menu: Classic / Particle life / Color speed / Color life / Boids
 - [x] Reset button, and new particles on each mode change
 - [x] Particle life: colour types with random attraction rules
 - [x] Editable rules table
 - [x] Color speed: the colour shows the speed
 - [x] Color life: continuous-colour particle life
-- [ ] Boids
+- [x] Boids: flocking with separation, alignment and cohesion
 - [ ] Multithreading with rayon
 
 ## Progress
 
 Demos recorded along the way, newest first.
+
+### 07 · Boids
+
+A fifth mode where the particles fly like a flock of birds. Each boid looks at its neighbours and follows three rules:
+**separation** (move away from boids that are too close), **alignment** (fly in the same direction) and **cohesion** (move toward the centre of the group).
+The speed stays between a minimum and a maximum, so boids never stop. Each rule has its own slider.
+
+![Boids](assets/demo-07-boids.gif)
 
 ### 06 · Color modes
 
