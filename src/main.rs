@@ -5,8 +5,6 @@ mod particle;
 mod settings;
 mod world;
 
-const NB_PARTICLES: usize = 1500;
-
 use world::World;
 
 fn window_conf() -> Conf {
@@ -25,7 +23,7 @@ async fn main() {
     rand::srand(miniquad::date::now() as u64);
     let mut fullscreen = true;
     next_frame().await;
-    let mut world = World::new(NB_PARTICLES);
+    let mut world = World::new();
     let mut show_settings = true;
     loop {
         let dt = get_frame_time(); // seconds since the last frame

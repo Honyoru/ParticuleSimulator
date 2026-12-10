@@ -14,6 +14,8 @@ pub struct Settings {
     pub mouse_radius: f32,
     /// Acceleration (px/s²) applied by the mouse.
     pub mouse_strength: f32,
+    /// Number of particles.
+    pub particle_count: usize,
     pub classic: ClassicSettings,
     /// Particle life: one rule per pair of types.
     pub life: LifeSettings<{ COLORS.len() }>,
@@ -74,6 +76,7 @@ impl Default for Settings {
             mode: Mode::Classic,
             mouse_radius: 100.0,
             mouse_strength: 3500.0,
+            particle_count: 1500,
             classic: ClassicSettings::default(),
             life: LifeSettings::default(),
             color_life: LifeSettings::default(),
@@ -155,7 +158,7 @@ impl Settings {
     /// Call it after drawing the world, so the panel is on top.
     /// Returns `false` if the user clicked the close button (×).
     pub fn draw_ui(&mut self) -> bool {
-        widgets::Window::new(hash!(), vec2(10.0, 40.0), vec2(320.0, 230.0))
+        widgets::Window::new(hash!(), vec2(10.0, 40.0), vec2(320.0, 250.0))
             .label("Settings")
             .close_button(true)
             .ui(&mut root_ui(), |ui| {
@@ -209,6 +212,11 @@ impl Settings {
                     1.0..10000.0,
                     &mut self.mouse_strength,
                 );
+
+                // Number of particles: every mode. The slider works with f32.
+                let mut count = self.particle_count as f32;
+                ui.slider(hash!(), "particles", 100.0..20000.0, &mut count);
+                self.particle_count = count as usize;
             })
     }
 }

@@ -27,15 +27,15 @@ pub struct World {
 }
 
 impl World {
-    /// Creates a world with `count` random particles.
-    pub fn new(count: usize) -> Self {
+    /// Creates a world with random particles (as many as the settings say).
+    pub fn new() -> Self {
+        let settings = Settings::default();
         let mut particles = Vec::new();
         let grid_size = vec2(screen_width(), screen_height());
         let grid = Grid::new(grid_size.x, grid_size.y, 2.0 * MAX_RADIUS);
-        for _ in 0..count {
-            particles.push(Particle::new());
+        for _ in 0..settings.particle_count {
+            particles.push(Self::new_particle(settings.mode));
         }
-        let settings = Settings::default();
         Self {
             particles,
             grid,
@@ -47,17 +47,23 @@ impl World {
         }
     }
 
+    /// Creates a random particle, with the colour of `mode`.
+    fn new_particle(mode: Mode) -> Particle {
+        let mut particle = Particle::new();
+        match mode {
+            Mode::Classic => {}
+            Mode::ParticuleLife => particle.color = COLORS[particle.kind],
+            Mode::ColorSpeed => {}
+            Mode::ColorLife => {}
+            Mode::Boids => {}
+        }
+        particle
+    }
+
     /// Replaces every particle with a new random one.
     fn reset(&mut self) {
         for particle in &mut self.particles {
-            *particle = Particle::new();
-            match self.settings.mode {
-                Mode::Classic => {}
-                Mode::ParticuleLife => particle.color = COLORS[particle.kind],
-                Mode::ColorSpeed => {}
-                Mode::ColorLife => {}
-                Mode::Boids => {}
-            }
+            *particle = Self::new_particle(self.settings.mode);
         }
     }
 
@@ -84,6 +90,13 @@ impl World {
             self.settings.reset = false;
             self.reset();
         }
+
+        // Add or remove particles when the slider changes.
+        let count = self.settings.particle_count;
+        while self.particles.len() < count {
+            self.particles.push(Self::new_particle(self.settings.mode));
+        }
+        self.particles.truncate(count);
 
         // Rebuild the grid if the window size or the mode's cell size changed
         // (fullscreen, resize, mode switch, range slider). The cell must cover the interaction distance.
