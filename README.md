@@ -2,7 +2,7 @@
 
 A real-time 2D particle simulation written in Rust, built as a project to learn the language.
 
-![Latest demo: boids](assets/demo-07-boids.gif)
+![Latest demo: boids wrap-around](assets/demo-08-boids-wrap.gif)
 
 ## Features
 
@@ -19,12 +19,19 @@ A real-time 2D particle simulation written in Rust, built as a project to learn 
 - [x] Editable rules table
 - [x] Color speed: the colour shows the speed
 - [x] Color life: continuous-colour particle life
-- [x] Boids: flocking with separation, alignment and cohesion
+- [x] Boids: flocking with separation, alignment and cohesion, on a wrap-around screen
 - [x] Multithreading with rayon
 
 ## Progress
 
 Demos recorded along the way, newest first.
+
+### 08 · Boids wrap-around and particle count
+
+In Boids mode the screen now wraps around: a boid leaving on one side comes back on the other, so flocks never pile up against a wall.
+A new slider changes the number of particles live (100 to 20 000), and the heavy modes run on every CPU core with rayon (see [Performance](#performance)).
+
+![Boids wrap-around](assets/demo-08-boids-wrap.gif)
 
 ### 07 · Boids
 

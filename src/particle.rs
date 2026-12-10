@@ -40,6 +40,15 @@ impl Particle {
         }
     }
 
+    /// Moves the particle with no borders: leaving on one side brings it back
+    /// on the opposite side (used by Boids).
+    pub fn update_wrap(&mut self, dt: f32, screen: Vec2) {
+        self.pos += self.vel * dt;
+        // rem_euclid: the remainder, always between 0 and the screen size (even for -5 px).
+        self.pos.x = self.pos.x.rem_euclid(screen.x);
+        self.pos.y = self.pos.y.rem_euclid(screen.y);
+    }
+
     /// Moves the particle: `gravity` (px/s²), movement, bouncing off the edges
     /// (keeping `damping` of the speed, 0..1). `screen` is the window size: it is passed in
     /// because macroquad functions like `screen_width()` only work on the main thread.

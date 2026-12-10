@@ -146,10 +146,16 @@ impl World {
             }
             Mode::ParticuleLife | Mode::ColorLife | Mode::Boids => (0.0, 1.0), // no gravity, elastic edges (friction slows them)
         };
+        // Boids have no borders: they leave on one side and come back on the other.
+        let wrap = self.settings.mode == Mode::Boids;
         // In parallel: each particle only changes itself.
-        self.particles
-            .par_iter_mut()
-            .for_each(|particle| particle.update(dt, gravity, damping, screen));
+        self.particles.par_iter_mut().for_each(|particle| {
+            if wrap {
+                particle.update_wrap(dt, screen);
+            } else {
+                particle.update(dt, gravity, damping, screen);
+            }
+        });
 
         // Update the grid (one thread: every particle writes into the same grid).
         self.grid.clear();
