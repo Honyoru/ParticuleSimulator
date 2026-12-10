@@ -19,6 +19,7 @@ pub struct Settings {
     pub life: LifeSettings<{ COLORS.len() }>,
     /// Color life: one rule per pair of channels (red, green, blue).
     pub color_life: LifeSettings<3>,
+    pub boids: BoidsSettings,
     /// True when the Reset button was clicked; `World` sets it back to false.
     pub reset: bool,
 }
@@ -30,6 +31,7 @@ pub enum Mode {
     ParticuleLife,
     ColorSpeed,
     ColorLife,
+    Boids,
 }
 
 /// Settings of the classic mode.
@@ -52,6 +54,20 @@ pub struct LifeSettings<const N: usize> {
     pub rules: [[f32; N]; N],
 }
 
+/// Settings of the boids mode.
+pub struct BoidsSettings {
+    /// Distance (px) at which a boid sees its neighbours.
+    pub radius: f32,
+    /// Strength of the rule "move away from neighbours that are too close".
+    pub separation: f32,
+    /// Strength of the rule "go in the same direction as the neighbours".
+    pub alignment: f32,
+    /// Strength of the rule "move toward the centre of the neighbours".
+    pub cohesion: f32,
+    /// Maximum speed (px/s).
+    pub max_speed: f32,
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -61,6 +77,7 @@ impl Default for Settings {
             classic: ClassicSettings::default(),
             life: LifeSettings::default(),
             color_life: LifeSettings::default(),
+            boids: BoidsSettings::default(),
             reset: false,
         }
     }
@@ -86,12 +103,25 @@ impl<const N: usize> Default for LifeSettings<N> {
     }
 }
 
-/// Fills a rules table with random values in -1..1.
+impl Default for BoidsSettings {
+    fn default() -> Self {
+        Self {
+            radius: 50.0,
+            separation: 1.5,
+            alignment: 1.0,
+            cohesion: 1.0,
+            max_speed: 300.0,
+        }
+    }
+}
+
+/// Fills a rules table with random values in -1..1, rounded to one decimal
+/// (`+ 0.0` turns -0.0 into 0.0).
 pub fn random_rules<const N: usize>() -> [[f32; N]; N] {
     let mut rules = [[0.0; N]; N];
     for row in &mut rules {
         for rule in row {
-            *rule = rand::gen_range(-1.0, 1.0);
+            *rule = rand::gen_range(-10.0_f32, 10.0).round() / 10.0 + 0.0;
         }
     }
     rules
@@ -135,18 +165,26 @@ impl Settings {
                     Mode::ParticuleLife => 1,
                     Mode::ColorSpeed => 2,
                     Mode::ColorLife => 3,
+                    Mode::Boids => 4,
                 };
                 ui.combo_box(
                     hash!(),
                     "mode",
-                    &["Classic", "Particle life", "Color speed", "Color life"],
+                    &[
+                        "Classic",
+                        "Particle life",
+                        "Color speed",
+                        "Color life",
+                        "Boids",
+                    ],
                     &mut index,
                 );
                 self.mode = match index {
                     0 => Mode::Classic,
                     1 => Mode::ParticuleLife,
                     2 => Mode::ColorSpeed,
-                    _ => Mode::ColorLife,
+                    3 => Mode::ColorLife,
+                    _ => Mode::Boids,
                 };
 
                 // Reset button, to the right of the mode menu.
@@ -160,6 +198,7 @@ impl Settings {
                     Mode::ParticuleLife => self.life.draw_ui(ui),
                     Mode::ColorSpeed => self.classic.draw_ui(ui),
                     Mode::ColorLife => self.color_life.draw_ui(ui),
+                    Mode::Boids => self.boids.draw_ui(ui),
                 }
 
                 // Mouse: every mode.
@@ -178,7 +217,7 @@ impl Settings {
     /// Draws the rules table of the current mode, if it has one.
     pub fn draw_rules(&mut self) {
         match self.mode {
-            Mode::Classic | Mode::ColorSpeed => {}
+            Mode::Classic | Mode::ColorSpeed | Mode::Boids => {}
             Mode::ParticuleLife => self.life.draw_rules(),
             Mode::ColorLife => self.color_life.draw_rules(),
         }
@@ -188,7 +227,7 @@ impl Settings {
     /// `World` uses it to ignore clicks on the table.
     pub fn is_over_rules(&self, mouse: Vec2) -> bool {
         match self.mode {
-            Mode::Classic | Mode::ColorSpeed => false,
+            Mode::Classic | Mode::ColorSpeed | Mode::Boids => false,
             Mode::ParticuleLife => rules_rect(self.life.rules.len()).contains(mouse),
             Mode::ColorLife => rules_rect(self.color_life.rules.len()).contains(mouse),
         }
@@ -256,8 +295,20 @@ impl<const N: usize> LifeSettings<N> {
                         *rule -= 0.1;
                     }
                 }
-                *rule = rule.clamp(-1.0, 1.0);
+                // Keep one decimal; + 0.0 turns -0.0 into 0.0.
+                *rule = (rule.clamp(-1.0, 1.0) * 10.0).round() / 10.0 + 0.0;
             }
         }
+    }
+}
+
+impl BoidsSettings {
+    /// Draws the boids sliders.
+    pub fn draw_ui(&mut self, ui: &mut Ui) {
+        ui.slider(hash!(), "range", 20.0..200.0, &mut self.radius);
+        ui.slider(hash!(), "separation", 0.0..10.0, &mut self.separation);
+        ui.slider(hash!(), "alignment", 0.0..10.0, &mut self.alignment);
+        ui.slider(hash!(), "cohesion", 0.0..10.0, &mut self.cohesion);
+        ui.slider(hash!(), "max speed", 50.0..800.0, &mut self.max_speed);
     }
 }

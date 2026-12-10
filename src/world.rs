@@ -55,6 +55,7 @@ impl World {
                 Mode::ParticuleLife => particle.color = COLORS[particle.kind],
                 Mode::ColorSpeed => {}
                 Mode::ColorLife => {}
+                Mode::Boids => {}
             }
         }
     }
@@ -90,6 +91,7 @@ impl World {
             Mode::Classic | Mode::ColorSpeed => 2.0 * MAX_RADIUS, // collisions: up to one diameter
             Mode::ParticuleLife => self.settings.life.radius,     // forces: up to the radius
             Mode::ColorLife => self.settings.color_life.radius,
+            Mode::Boids => self.settings.boids.radius, // a boid sees up to the radius
         };
         if screen != self.grid_size || cell_size != self.grid.cell_size {
             self.grid = Grid::new(screen.x, screen.y, cell_size);
@@ -124,7 +126,7 @@ impl World {
             Mode::Classic | Mode::ColorSpeed => {
                 (self.settings.classic.gravity, self.settings.classic.damping)
             }
-            Mode::ParticuleLife | Mode::ColorLife => (0.0, 1.0), // no gravity, elastic edges (friction slows them)
+            Mode::ParticuleLife | Mode::ColorLife | Mode::Boids => (0.0, 1.0), // no gravity, elastic edges (friction slows them)
         };
         for particle in &mut self.particles {
             particle.update(dt, gravity, damping);
@@ -148,6 +150,7 @@ impl World {
                 self.color_speed();
             }
             Mode::ColorLife => self.color_life(dt),
+            Mode::Boids => {} // rules: B3
         }
     }
 
